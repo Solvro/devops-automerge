@@ -110,51 +110,96 @@ fn get_own_review<'a>(
         .map(|r| r.id.as_str())
 }
 
+/// An enum describing the result of [`update_automerge`]
+#[derive(Debug, Clone, Copy)]
+pub enum UpdateResult {
+    /// Automerge was enabled
+    AutomergeEnabled {
+        /// A review was added
+        review_added: bool,
+        /// The merge action was performed
+        merged: bool,
+    },
+    /// Automerge was disabled
+    AutomergeDisabled {
+        /// A review was dismissed
+        review_dismissed: bool,
+        /// A pending merge was cancelled
+        merge_cancelled: bool,
+    },
+}
+
+impl UpdateResult {
+    /// Returns true if [`update_automerge`] caused an approving review to be added
+    pub fn review_added(&self) -> bool {
+        match self {
+            Self::AutomergeEnabled { review_added, .. } => *review_added,
+            _ => false,
+        }
+    }
+}
+
+#[allow(clippy::too_many_lines, reason = "oh come on")]
 pub async fn update_automerge(
     client: &Octocrab,
     response: &pull_request_query::ResponseData,
     rule: Option<&AutomergeRule>,
-) -> Result<(), ErrorContext> {
+) -> Result<UpdateResult, ErrorContext> {
     match rule {
         None => {
             // undo automerge/enqueue, if we triggered it
-            if let Some(pull_request_query::PullRequestQueryNode::PullRequest(ref pull_request)) =
+            let Some(pull_request_query::PullRequestQueryNode::PullRequest(ref pull_request)) =
                 response.node
-            {
-                if let Some(review_id) = get_own_review(pull_request, &response.viewer.id)
-                    && let Err(e) = client
-                        .graphql::<dismiss_review::ResponseData>(&DismissReview::build_query(
-                            dismiss_review::Variables {
-                                id: review_id.to_owned(),
-                                message: "PR no longer matches any automerge rules".to_owned(),
-                            },
-                        ))
-                        .await
+            else {
+                return Ok(UpdateResult::AutomergeDisabled {
+                    review_dismissed: false,
+                    merge_cancelled: false,
+                });
+            };
+            let mut review_dismissed = false;
+            let mut merge_cancelled = false;
+            if let Some(review_id) = get_own_review(pull_request, &response.viewer.id) {
+                if let Err(e) = client
+                    .graphql::<dismiss_review::ResponseData>(&DismissReview::build_query(
+                        dismiss_review::Variables {
+                            id: review_id.to_owned(),
+                            message: "PR no longer matches any automerge rules".to_owned(),
+                        },
+                    ))
+                    .await
                 {
                     error!(
                         "Failed to dismiss own review after PR lost automerge eligibility: {e:?}"
                     );
+                } else {
+                    review_dismissed = true;
                 }
-                if let Some(ref automerge) = pull_request.auto_merge_request
+            }
+            if let Some(ref automerge) = pull_request.auto_merge_request
                 && let Some(ref enabled_by) = automerge.enabled_by
                 && actor_id(enabled_by) == response.viewer.id
+            {
                 // disable automerge here
-                && let Err(e) = client
-                    .graphql::<disable_automerge::ResponseData>(
-                        &DisableAutomerge::build_query(disable_automerge::Variables {
+                if let Err(e) = client
+                    .graphql::<disable_automerge::ResponseData>(&DisableAutomerge::build_query(
+                        disable_automerge::Variables {
                             id: pull_request.id.clone(),
-                        }),
-                    )
+                        },
+                    ))
                     .await
                 {
                     error!(
                         "Failed to disable PR automerge after it lost automerge eligibility: {e:?}"
                     );
+                } else {
+                    merge_cancelled = true;
                 }
-                if let Some(ref merge_queue) = pull_request.merge_queue_entry
+            }
+            if let Some(ref merge_queue) = pull_request.merge_queue_entry
                 && actor_id(&merge_queue.enqueuer) == response.viewer.id
+            {
                 // dequeue here
-                && let Err(e) = client
+                if let Err(e) = client
                     .graphql::<dequeue_pull_request::ResponseData>(
                         &DequeuePullRequest::build_query(dequeue_pull_request::Variables {
                             id: pull_request.id.clone(),
@@ -163,15 +208,25 @@ pub async fn update_automerge(
                     .await
                 {
                     error!("Failed to dequeue PR after it lost automerge eligibility: {e:?}");
+                } else {
+                    merge_cancelled = true;
                 }
             }
+            Ok(UpdateResult::AutomergeDisabled {
+                review_dismissed,
+                merge_cancelled,
+            })
         }
         Some(rule) => {
             let Some(pull_request_query::PullRequestQueryNode::PullRequest(ref pull_request)) =
                 response.node
             else {
-                return Ok(());
+                return Ok(UpdateResult::AutomergeEnabled {
+                    review_added: false,
+                    merged: false,
+                });
             };
+            let mut review_added = false;
             let head_id = pull_request.head_ref_oid.clone();
             // review if needed
             if rule.autoapprove
@@ -188,16 +243,23 @@ pub async fn update_automerge(
                     .await
             {
                 error!("Failed to approve PR before automerging: {e:?}");
+                review_added = true;
             }
 
             // check if automerge/queue is already enabled
             if pull_request.auto_merge_request.is_some() || pull_request.merge_queue_entry.is_some()
             {
-                return Ok(());
+                return Ok(UpdateResult::AutomergeEnabled {
+                    review_added,
+                    merged: false,
+                });
             }
             // merge
             merge_pull_request(client, rule.merge_method, pull_request.id.clone(), head_id).await?;
+            Ok(UpdateResult::AutomergeEnabled {
+                review_added,
+                merged: true,
+            })
         }
     }
-    Ok(())
 }

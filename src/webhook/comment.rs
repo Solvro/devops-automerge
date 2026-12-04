@@ -15,7 +15,7 @@ use crate::{
         pull_request_query,
     },
     utils::{
-        automerge::update_automerge,
+        automerge::{UpdateResult, update_automerge},
         pull_request::PullRequestIdentifier,
         rules::{EligibleResult, check_automerge_eligibility},
     },
@@ -126,8 +126,10 @@ async fn process_check_command(
 
     // post comment
     let mut comment = match check_result {
-        // don't need to post the comment if autoapprove is on and update_automerge() did not fail
-        EligibleResult::FoundRule(rule) if rule.autoapprove && update_result.is_ok() => {
+        // don't need to post the comment if update_automerge added an approval
+        EligibleResult::FoundRule(..)
+            if update_result.as_ref().is_ok_and(UpdateResult::review_added) =>
+        {
             return Ok(());
         }
         EligibleResult::FoundRule(rule) => format!(
