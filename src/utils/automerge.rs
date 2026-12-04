@@ -112,6 +112,7 @@ fn get_own_review<'a>(
 
 /// An enum describing the result of [`update_automerge`]
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code, reason = "someone will use these, some day, surely")]
 pub enum UpdateResult {
     /// Automerge was enabled
     AutomergeEnabled {
@@ -131,10 +132,10 @@ pub enum UpdateResult {
 
 impl UpdateResult {
     /// Returns true if [`update_automerge`] caused an approving review to be added
-    pub fn review_added(&self) -> bool {
+    pub const fn review_added(self) -> bool {
         match self {
-            Self::AutomergeEnabled { review_added, .. } => *review_added,
-            _ => false,
+            Self::AutomergeEnabled { review_added, .. } => review_added,
+            Self::AutomergeDisabled { .. } => false,
         }
     }
 }
