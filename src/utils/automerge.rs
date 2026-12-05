@@ -15,7 +15,7 @@ use tracing::error;
 
 use super::{pull_request::merge_pull_request, rules::check_automerge_eligibility};
 use crate::{
-    config::{AppConfig, AutomergeRule},
+    config::{compiled::AppConfig, rules::compiled::AutomergeRule},
     graphql::{
         Approve, DequeuePullRequest, DisableAutomerge, DismissReview, PullRequestQuery, actor_id,
         approve, dequeue_pull_request, disable_automerge, dismiss_review, pull_request_query,

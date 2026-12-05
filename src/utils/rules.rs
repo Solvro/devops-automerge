@@ -6,7 +6,10 @@ use tracing::debug;
 
 use super::dependabot::parse_dependabot_commit;
 use crate::{
-    config::{AppConfig, AutomergeRule, DependabotRule},
+    config::{
+        compiled::AppConfig,
+        rules::{common::DependabotRule, compiled::AutomergeRule},
+    },
     graphql::{actor_id, pull_request_query},
 };
 
@@ -49,7 +52,7 @@ struct CheckSummary {
     required: SmallBitVec,
 }
 
-fn summarize_checks(suites: GQLCheckSuites<'_>, required_checks: &[Box<str>]) -> CheckSummary {
+fn summarize_checks(suites: GQLCheckSuites<'_>, required_checks: &[&'_ str]) -> CheckSummary {
     let mut summary = CheckSummary {
         passed: 0,
         failed: 0,
@@ -257,7 +260,13 @@ pub fn check_automerge_eligibility<'a>(
                 continue;
             };
 
-            let checks = summarize_checks(checks, &check_rules.required);
+            let required_checks: Vec<&str> = check_rules
+                .required
+                .iter()
+                .flat_map(|x| &**x)
+                .map(|x| &**x)
+                .collect();
+            let checks = summarize_checks(checks, &required_checks);
 
             if let Some(max) = check_rules.max_pending
                 && checks.pending > max

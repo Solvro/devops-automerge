@@ -5,7 +5,7 @@ use octocrab::models::webhook_events::{
 };
 
 use crate::{
-    config::AppConfig,
+    config::compiled::AppConfig,
     utils::{
         automerge::debounced_update_automerge, pull_request::PullRequestIdentifier,
         rules::classify_user,

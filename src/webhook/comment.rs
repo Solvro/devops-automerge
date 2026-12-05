@@ -9,7 +9,7 @@ use octocrab::{
 };
 
 use crate::{
-    config::AppConfig,
+    config::compiled::AppConfig,
     graphql::{
         AddComment, CheckPermission, PullRequestQuery, add_comment, check_permission,
         pull_request_query,

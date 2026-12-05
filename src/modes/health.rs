@@ -4,7 +4,7 @@ use cloneable_errors::{ErrorContext, ResContext, bail};
 use reqwest::{ClientBuilder, StatusCode};
 use tracing::info;
 
-use crate::config::ListenConfig;
+use crate::config::file::ListenConfig;
 
 pub async fn run_healthchecks(listen_config: ListenConfig) -> Result<(), ErrorContext> {
     info!("Running in healthcheck mode");

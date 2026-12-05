@@ -12,7 +12,7 @@ use graphql_client::GraphQLQuery;
 use octocrab::Octocrab;
 
 use crate::{
-    config::{ConfigMergeMethod, SimpleMergeMethod, SplitMergeMethod},
+    config::rules::common::{ConfigMergeMethod, SimpleMergeMethod, SplitMergeMethod},
     graphql::{
         EnableAutomerge, EnqueuePullRequest, MergePullRequest, PullRequestByNumber,
         enable_automerge, enqueue_pull_request, merge_pull_request,

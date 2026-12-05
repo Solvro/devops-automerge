@@ -14,10 +14,10 @@ use tokio::{
 };
 use tracing::info;
 
-use crate::{config::FileConfig, routes::create_router};
+use crate::{config::file::FileConfig, routes::create_router};
 
 pub async fn run_server(config: FileConfig) -> Result<(), ErrorContext> {
-    let router = create_router((&config).into());
+    let router = create_router((&config).try_into().context("Failed to compile config")?);
     let mut join_set = JoinSet::<Result<(), ErrorContext>>::new();
 
     if let Some(addr) = config.listen.tcp {

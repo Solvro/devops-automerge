@@ -13,7 +13,7 @@ use sha2::Sha256;
 use tracing::warn;
 
 use crate::{
-    config::AppConfig,
+    config::compiled::AppConfig,
     webhook::{
         check_run::process_check_run_event, comment::process_comment_event, pr::process_pr_event,
     },

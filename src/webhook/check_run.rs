@@ -5,7 +5,7 @@ use tokio::task::JoinSet;
 use tracing::error;
 
 use crate::{
-    config::AppConfig,
+    config::compiled::AppConfig,
     utils::{automerge::debounced_update_automerge, pull_request::PullRequestIdentifier},
 };
 

@@ -12,7 +12,7 @@ use reqwest::StatusCode;
 use tracing::{debug, error, warn};
 
 use crate::{
-    config::AppConfig,
+    config::compiled::AppConfig,
     webhook::{process_webhook_event, verify_webhook_payload},
 };
 
