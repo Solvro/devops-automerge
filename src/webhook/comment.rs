@@ -15,7 +15,7 @@ use crate::{
         pull_request_query,
     },
     utils::{
-        automerge::update_automerge,
+        automerge::{UpdateResult, update_automerge},
         pull_request::PullRequestIdentifier,
         rules::{EligibleResult, check_automerge_eligibility},
     },
@@ -125,26 +125,33 @@ async fn process_check_command(
     let update_result = update_automerge(&client, &response, check_result.ok()).await;
 
     // post comment
-    let mut comment = match check_result {
-        // don't need to post the comment if update_automerge added an approval
+    let mut comment = Vec::<String>::with_capacity(2);
+    match check_result {
+        // don't need to repeat the reason if update_automerge added an approval
         EligibleResult::FoundRule(..) if update_result.as_ref().is_ok_and(|r| r.review_added()) => {
-            return Ok(());
         }
-        EligibleResult::FoundRule(rule) => format!(
-            "This PR is eligible for automerge based on {}.",
-            if let Some(ref name) = rule.name {
-                format!("rule `{name}`")
-            } else {
-                "an unnamed rule".into()
-            }
-        ),
-        EligibleResult::FailedHardChecks(msg) => format!(
-            "This PR is not eligible for automerge because it failed a hardcoded check - {msg}."
-        ),
-        EligibleResult::NoRuleFound(failures) if failures.is_empty() => {
-            "This PR is not eligible for automerge because it could not match any rules.".into()
+        EligibleResult::FoundRule(rule) => {
+            comment.push(format!(
+                "This PR is eligible for automerge based on {}.",
+                if let Some(ref name) = rule.name {
+                    format!("rule `{name}`")
+                } else {
+                    "an unnamed rule".into()
+                }
+            ));
         }
-        EligibleResult::NoRuleFound(failures) => {
+        EligibleResult::FailedHardChecks(msg) => {
+            comment.push(format!(
+                "This PR is not eligible for automerge because it failed a hardcoded check - {msg}."
+            ));
+        }
+        EligibleResult::NoRuleFound(ref failures) if failures.is_empty() => {
+            comment.push(
+                "This PR is not eligible for automerge because it could not match any rules."
+                    .into(),
+            );
+        }
+        EligibleResult::NoRuleFound(ref failures) => {
             let mut res = "This PR is not eligible for automerge because it could not match any rules.\nRule matches attempted:".to_string();
             for (name, reason) in failures {
                 if let Some(name) = name {
@@ -153,22 +160,58 @@ async fn process_check_command(
                     write!(res, "\n- an unnamed rule: {reason}").unwrap();
                 }
             }
-            res
+            comment.push(res);
         }
-    };
+    }
 
-    if let Err(e) = update_result {
-        write!(
-            comment,
-            "\n\nEnabling automerge on the pull request failed:\n```\n{e:?}\n```"
-        )
-        .unwrap();
+    match update_result {
+        Err(e) => {
+            comment.push(format!(
+                "Enabling automerge on the pull request failed:\n```\n{e:?}\n```"
+            ));
+        }
+        Ok(UpdateResult::AutomergeEnabled {
+            review_added,
+            merged,
+        }) => {
+            let mut actions = Vec::<&'static str>::with_capacity(2);
+            if review_added {
+                actions.push("added approving review");
+            }
+            if merged {
+                actions.push(
+                    check_result
+                        .ok()
+                        .map_or("performed merge action", |r| r.merge_method.describe()),
+                );
+            }
+            if actions.is_empty() {
+                actions.push("none");
+            }
+            comment.push(format!("Actions performed: {}", actions.join(", ")));
+        }
+        Ok(UpdateResult::AutomergeDisabled {
+            review_dismissed,
+            merge_cancelled,
+        }) => {
+            let mut actions = Vec::<&'static str>::with_capacity(2);
+            if review_dismissed {
+                actions.push("dismissed previous review");
+            }
+            if merge_cancelled {
+                actions.push("disabled automerge and/or removed PR from merge queue");
+            }
+            if actions.is_empty() {
+                actions.push("none");
+            }
+            comment.push(format!("Actions performed: {}", actions.join(", ")));
+        }
     }
 
     client
         .graphql::<add_comment::ResponseData>(&AddComment::build_query(add_comment::Variables {
             id: payload.issue.node_id.clone(),
-            body: comment,
+            body: comment.join("\n\n"),
         }))
         .await
         .context("Failed to send result comment")?;

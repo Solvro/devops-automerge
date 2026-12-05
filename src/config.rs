@@ -196,6 +196,18 @@ impl ConfigMergeMethod {
             Self::AddToMergeQueue => SplitMergeMethod::Queue,
         }
     }
+
+    pub const fn describe(self) -> &'static str {
+        match self {
+            Self::InstantMerge => "merged PR via merge commit",
+            Self::InstantRebase => "merged PR by rebasing",
+            Self::InstantSquash => "merged PR by squashing",
+            Self::AutoMerge => "enabled automerge (via merge commit)",
+            Self::AutoRebase => "enabled automerge (by rebasing)",
+            Self::AutoSquash => "enabled automerge (by squashing)",
+            Self::AddToMergeQueue => "added PR to merge queue",
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
