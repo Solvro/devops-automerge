@@ -140,7 +140,6 @@ impl UpdateResult {
     }
 }
 
-#[allow(clippy::too_many_lines, reason = "oh come on")]
 pub async fn update_automerge(
     client: &Octocrab,
     response: &pull_request_query::ResponseData,

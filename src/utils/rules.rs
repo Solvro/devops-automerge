@@ -117,7 +117,6 @@ impl<'a> EligibleResult<'a> {
     }
 }
 
-#[allow(clippy::too_many_lines)]
 pub fn check_automerge_eligibility<'a>(
     config: &'a AppConfig,
     response: &pull_request_query::ResponseData,
