@@ -112,7 +112,6 @@ fn get_own_review<'a>(
 
 /// An enum describing the result of [`update_automerge`]
 #[derive(Debug, Clone, Copy)]
-#[allow(dead_code, reason = "someone will use these, some day, surely")]
 pub enum UpdateResult {
     /// Automerge was enabled
     AutomergeEnabled {

@@ -17,7 +17,6 @@ pub enum UserType {
 }
 
 pub fn classify_user(user: &Author) -> UserType {
-    #[allow(clippy::match_same_arms)]
     match (
         user.login.as_str(),
         user.id,
@@ -27,7 +26,6 @@ pub fn classify_user(user: &Author) -> UserType {
         ("dependabot[bot]", UserId(49_699_333), "MDM6Qm90NDk2OTkzMzM=", "Bot") => {
             UserType::Dependabot
         }
-        ("dependabot[bot]", ..) => UserType::Unknown,
         _ => UserType::Unknown,
     }
 }

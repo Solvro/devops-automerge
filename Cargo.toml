@@ -36,6 +36,8 @@ reqwest = { version = "0.13.4", features = ["blocking"] }
 pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 option_if_let_else = "allow"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
 todo = "warn"
 
 [package.metadata.bacon]
