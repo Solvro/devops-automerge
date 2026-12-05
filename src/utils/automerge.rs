@@ -7,7 +7,7 @@ use std::{
     time::Duration,
 };
 
-use cloneable_errors::{ErrorContext, ResContext};
+use cloneable_errors::{ErrorContext, ResContext, bail};
 use graphql_client::GraphQLQuery;
 use octocrab::{Octocrab, models::InstallationId};
 use tokio::time::sleep;
@@ -146,17 +146,14 @@ pub async fn update_automerge(
     response: &pull_request_query::ResponseData,
     rule: Option<&AutomergeRule>,
 ) -> Result<UpdateResult, ErrorContext> {
+    let Some(pull_request_query::PullRequestQueryNode::PullRequest(ref pull_request)) =
+        response.node
+    else {
+        bail!("GQL response did not contain pull request data");
+    };
     match rule {
         None => {
             // undo automerge/enqueue, if we triggered it
-            let Some(pull_request_query::PullRequestQueryNode::PullRequest(ref pull_request)) =
-                response.node
-            else {
-                return Ok(UpdateResult::AutomergeDisabled {
-                    review_dismissed: false,
-                    merge_cancelled: false,
-                });
-            };
             let mut review_dismissed = false;
             let mut merge_cancelled = false;
             if let Some(review_id) = get_own_review(pull_request, &response.viewer.id) {
@@ -219,15 +216,8 @@ pub async fn update_automerge(
             })
         }
         Some(rule) => {
-            let Some(pull_request_query::PullRequestQueryNode::PullRequest(ref pull_request)) =
-                response.node
-            else {
-                return Ok(UpdateResult::AutomergeEnabled {
-                    review_added: false,
-                    merged: false,
-                });
-            };
             let mut review_added = false;
+            let mut merged = false;
             let head_id = pull_request.head_ref_oid.clone();
             // review if needed
             if rule.autoapprove
@@ -248,18 +238,16 @@ pub async fn update_automerge(
             }
 
             // check if automerge/queue is already enabled
-            if pull_request.auto_merge_request.is_some() || pull_request.merge_queue_entry.is_some()
+            if pull_request.auto_merge_request.is_none() && pull_request.merge_queue_entry.is_none()
             {
-                return Ok(UpdateResult::AutomergeEnabled {
-                    review_added,
-                    merged: false,
-                });
+                // not enabled => merge
+                merge_pull_request(client, rule.merge_method, pull_request.id.clone(), head_id)
+                    .await?;
+                merged = true;
             }
-            // merge
-            merge_pull_request(client, rule.merge_method, pull_request.id.clone(), head_id).await?;
             Ok(UpdateResult::AutomergeEnabled {
                 review_added,
-                merged: true,
+                merged,
             })
         }
     }
