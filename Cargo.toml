@@ -37,7 +37,6 @@ pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 option_if_let_else = "allow"
 todo = "warn"
-too_many_lines_threshold = 200
 
 [package.metadata.bacon]
 default_job = "clippy"
