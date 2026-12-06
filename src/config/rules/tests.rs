@@ -326,3 +326,76 @@ fn overrides_override() {
         }
     );
 }
+
+#[test]
+fn no_merge_method_fails() {
+    let snippets: Snippets = toml::from_str(
+        r#"
+            [test1]
+            branches = ["main"]
+
+            [test1.dependabot]
+            dependency_names = ["testlib"]
+
+            [test1.checks]
+            max_pending = 0
+
+            [test2]
+            allowed_paths = ["Cargo.lock"]
+            max_commits = 4
+
+            [test2.checks]
+            required = ["lint"]
+        "#,
+    )
+    .expect("snippet fail");
+
+    let rule: FileAutomergeRule = toml::from_str(
+        r#"
+            name = "test rule"
+            repositories = ["testorg/repo"]
+            uses_snippets = ["test1", "test2"]
+
+            [checks]
+            max_pending = 2
+
+            [dependabot]
+            dependency_names = ["testlib2"]
+        "#,
+    )
+    .expect("rule parse fail");
+
+    rule.compile(&snippets).expect_err("compile fail-fail");
+}
+
+#[test]
+fn missing_snippet_fails() {
+    let snippets: Snippets = toml::from_str(
+        r#"
+            [testsnippet]
+            merge_method = "instant_merge"
+            branches = ["main"]
+            allowed_paths = ["Cargo.lock"]
+            max_commits = 4
+
+            [testsnippet.dependabot]
+            dependency_names = ["testlib"]
+
+            [testsnippet.checks]
+            max_pending = 0
+            required = ["lint"]
+        "#,
+    )
+    .expect("snippet fail");
+
+    let rule: FileAutomergeRule = toml::from_str(
+        r#"
+            name = "test rule"
+            repositories = ["testorg/repo"]
+            uses_snippets = ["badname"]
+        "#,
+    )
+    .expect("rule parse fail");
+
+    rule.compile(&snippets).expect_err("compile fail-fail");
+}
