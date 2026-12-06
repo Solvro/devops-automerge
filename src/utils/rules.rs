@@ -365,32 +365,28 @@ fn match_dependabot_rule(
 
         for update in &metadata.updated_dependencies {
             if let Some(ref names) = rule.dependency_names
-                && !names.iter().any(|x| **x == *update.dependency_name)
+                && !names.contains(&*update.dependency_name)
             {
                 return Some(
                     "A dependency from outside of the allowed dependency names list was updated",
                 );
             }
             if let Some(ref groups) = rule.dependency_groups
-                && !groups
-                    .iter()
-                    .any(|x| **x == *update.dependency_group.as_deref().unwrap_or_default())
+                && !groups.contains(update.dependency_group.as_deref().unwrap_or_default())
             {
                 return Some(
                     "A dependency from outside of the allowed dependency groups list was updated",
                 );
             }
             if let Some(ref types) = rule.dependency_types
-                && !types.iter().any(|x| **x == *update.dependency_type)
+                && !types.contains(&*update.dependency_type)
             {
                 return Some(
                     "A dependency from outside of the allowed dependency types list was updated",
                 );
             }
             if let Some(ref types) = rule.update_types
-                && !types
-                    .iter()
-                    .any(|x| **x == *update.update_type.as_deref().unwrap_or_default())
+                && !types.contains(update.update_type.as_deref().unwrap_or_default())
             {
                 return Some("One of the update types was outside of the allowed list");
             }
