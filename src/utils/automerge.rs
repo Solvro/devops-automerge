@@ -218,9 +218,8 @@ pub async fn update_automerge(
             let mut merged = false;
             let head_id = pull_request.head_ref_oid.clone();
             // review if needed
-            if rule.autoapprove
-                && get_own_review(pull_request, &response.viewer.id).is_none()
-                && let Err(e) = client
+            if rule.autoapprove && get_own_review(pull_request, &response.viewer.id).is_none() {
+                if let Err(e) = client
                     .graphql::<approve::ResponseData>(&Approve::build_query(approve::Variables {
                         id: pull_request.id.clone(),
                         head_id: head_id.clone(),
@@ -230,9 +229,11 @@ pub async fn update_automerge(
                         ),
                     }))
                     .await
-            {
-                error!("Failed to approve PR before automerging: {e:?}");
-                review_added = true;
+                {
+                    error!("Failed to approve PR before automerging: {e:?}");
+                } else {
+                    review_added = true;
+                }
             }
 
             // check if automerge/queue is already enabled
