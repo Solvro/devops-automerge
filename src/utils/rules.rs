@@ -118,87 +118,117 @@ impl<'a> EligibleResult<'a> {
     }
 }
 
+macro_rules! eligibility_check {
+    (hardcheck, $message:literal; if $($check:tt)+) => {
+        if $($check)+ {
+            return EligibleResult::FailedHardChecks($message);
+        }
+    };
+    (hardcheck, $message:literal; let $($check:tt)+) => {
+        let $($check)+ else {
+            return EligibleResult::FailedHardChecks($message);
+        };
+    };
+    ($rule:ident, $failures:ident, $message:literal; if $($check:tt)+) => {
+        if $($check)+ {
+            $failures.push(($rule.name.clone(), $message));
+            continue;
+        }
+    };
+    ($rule:ident, $failures:ident, $message:literal; let $($check:tt)+) => {
+        let $($check)+ else {
+            $failures.push(($rule.name.clone(), $message));
+            continue;
+        };
+    };
+}
+
 pub fn check_automerge_eligibility<'a>(
     config: &'a AppConfig,
     response: &pull_request_query::ResponseData,
 ) -> EligibleResult<'a> {
     // hard-coded restrictions
-    let Some(pull_request_query::PullRequestQueryNode::PullRequest(ref pull_request)) =
-        response.node
-    else {
-        // pr not found lol
-        return EligibleResult::FailedHardChecks("PR not found???");
-    };
+    // pr not found lol
+    eligibility_check!(
+        hardcheck, "PR not found???";
+        let Some(pull_request_query::PullRequestQueryNode::PullRequest(ref pull_request)) =
+            response.node
+    );
     // not open
-    if !matches!(
-        pull_request.state,
-        pull_request_query::PullRequestState::OPEN
-    ) {
-        return EligibleResult::FailedHardChecks("PR is not open");
-    }
+    eligibility_check!(
+        hardcheck, "PR is not open";
+        if !matches!(
+            pull_request.state,
+            pull_request_query::PullRequestState::OPEN
+        )
+    );
     // no author
-    let Some(ref pr_author) = pull_request.author else {
-        return EligibleResult::FailedHardChecks("PR has no author");
-    };
+    eligibility_check!(
+        hardcheck, "PR has no author";
+        let Some(ref pr_author) = pull_request.author
+    );
     // no commits
-    if pull_request.commits.total_count <= 0 {
-        return EligibleResult::FailedHardChecks("PR has no commits");
-    }
+    eligibility_check!(
+        hardcheck, "PR has no commits";
+        if pull_request.commits.total_count <= 0
+    );
     // over 100 commits
-    if pull_request.commits.total_count >= 100 {
-        return EligibleResult::FailedHardChecks("PR more than 100 commits");
-    }
+    eligibility_check!(
+        hardcheck, "PR has more than 100 commits";
+        if pull_request.commits.total_count >= 100
+    );
     // some commits not present
-    if pull_request
-        .commits
-        .nodes
-        .as_ref()
-        .is_none_or(|x| x.iter().any(Option::is_none))
-    {
-        return EligibleResult::FailedHardChecks("Some commits could not be fetched");
-    }
+    eligibility_check!(
+        hardcheck, "Some commits could not be fetched";
+        if pull_request
+            .commits
+            .nodes
+            .as_ref()
+            .is_none_or(|x| x.iter().any(Option::is_none))
+    );
     // could not diff
-    let Some(ref files_changed) = pull_request.files else {
-        return EligibleResult::FailedHardChecks("Could not diff PR");
-    };
+    eligibility_check!(
+        hardcheck, "Could not diff PR";
+        let Some(ref files_changed) = pull_request.files
+    );
     // no files
-    if files_changed.total_count <= 0 {
-        return EligibleResult::FailedHardChecks("PR has no changes");
-    }
+    eligibility_check!(
+        hardcheck, "PR has no changes";
+        if files_changed.total_count <= 0
+    );
     // over 100 files
-    if files_changed.total_count >= 100 {
-        return EligibleResult::FailedHardChecks("PR changes more than 100 files");
-    }
+    eligibility_check!(
+        hardcheck, "PR has more than 100 files";
+        if files_changed.total_count >= 100
+    );
     // some files not present
-    if files_changed
-        .nodes
-        .as_ref()
-        .is_none_or(|x| x.iter().any(Option::is_none))
-    {
-        return EligibleResult::FailedHardChecks("Some file diffs could not be fetched");
-    }
+    eligibility_check!(
+        hardcheck, "Some file diffs could not be fetched";
+        if files_changed
+            .nodes
+            .as_ref()
+            .is_none_or(|x| x.iter().any(Option::is_none))
+    );
     // some file changes not of type "modified"
-    if files_changed
-        .nodes
-        .iter()
-        .flatten()
-        .flatten()
-        .any(|x| !matches!(x.change_type, pull_request_query::PatchStatus::MODIFIED))
-    {
-        return EligibleResult::FailedHardChecks(
-            "Some file changes are of a different type than MODIFIED",
-        );
-    }
+    eligibility_check!(
+        hardcheck, "Some file changes are of a different type than MODIFIED";
+        if files_changed
+            .nodes
+            .iter()
+            .flatten()
+            .flatten()
+            .any(|x| !matches!(x.change_type, pull_request_query::PatchStatus::MODIFIED))
+    );
 
     // get the last commit
-    let Some(checks) = pull_request
-        .checks
-        .nodes
-        .as_ref()
-        .and_then(|n| n.first().and_then(Option::as_ref))
-    else {
-        return EligibleResult::FailedHardChecks("Failed to fetch last commit's checks");
-    };
+    eligibility_check!(
+        hardcheck, "Failed to fetch last commit's checks";
+        let Some(checks) = pull_request
+            .checks
+            .nodes
+            .as_ref()
+            .and_then(|n| n.first().and_then(Option::as_ref))
+    );
 
     let checks = &checks.commit.check_suites;
 
@@ -213,52 +243,44 @@ pub fn check_automerge_eligibility<'a>(
         {
             continue;
         }
-        if let Some(ref branches) = rule.branches
-            && !branches.iter().any(|x| **x == *pull_request.base_ref_name)
-        {
-            failures.push((rule.name.clone(), "Ineligible PR base branch"));
-            continue;
-        }
-        if let Some(max_commits) = rule.max_commits
-            && pull_request.commits.total_count > max_commits.into()
-        {
-            failures.push((rule.name.clone(), "Too many commits"));
-            continue;
-        }
-        if let Some(max_files) = rule.max_files
-            && files_changed.total_count > max_files.into()
-        {
-            failures.push((rule.name.clone(), "Too many changed files"));
-            continue;
-        }
-        if let Some(max_lines) = rule.max_changed_lines
-            && pull_request.additions.unsigned_abs() + pull_request.deletions.unsigned_abs()
-                > max_lines
-        {
-            failures.push((rule.name.clone(), "Too many changes"));
-            continue;
-        }
-        if let Some(ref allowed_paths) = rule.allowed_paths
-            && !files_changed
-                .nodes
-                .iter()
-                .flatten()
-                .flatten()
-                .all(|file| allowed_paths.iter().any(|x| x.matches(&file.path)))
-        {
-            failures.push((
-                rule.name.clone(),
-                "PR changes file outside of allowed paths",
-            ));
-            continue;
-        }
+        eligibility_check!(
+            rule, failures, "Ineligible PR base branch";
+            if let Some(ref branches) = rule.branches
+                && !branches.iter().any(|x| **x == *pull_request.base_ref_name)
+        );
+        eligibility_check!(
+            rule, failures, "Too many commits";
+            if let Some(max_commits) = rule.max_commits
+                && pull_request.commits.total_count > max_commits.into()
+        );
+        eligibility_check!(
+            rule, failures, "Too many changed files";
+            if let Some(max_files) = rule.max_files
+                && files_changed.total_count > max_files.into()
+        );
+        eligibility_check!(
+            rule, failures, "Too many changes";
+            if let Some(max_lines) = rule.max_changed_lines
+                && pull_request.additions.unsigned_abs() + pull_request.deletions.unsigned_abs()
+                    > max_lines
+        );
+        eligibility_check!(
+            rule, failures, "PR changes file outside allowed paths";
+            if let Some(ref allowed_paths) = rule.allowed_paths
+                && !files_changed
+                    .nodes
+                    .iter()
+                    .flatten()
+                    .flatten()
+                    .all(|file| allowed_paths.iter().any(|x| x.matches(&file.path)))
+        );
 
         // checks
         if let Some(ref check_rules) = rule.checks {
-            let Some(checks) = checks.as_ref().and_then(|x| x.nodes.as_ref()) else {
-                failures.push((rule.name.clone(), "Could not fetch check suite data"));
-                continue;
-            };
+            eligibility_check!(
+                rule, failures, "Could not fetch check suite data";
+                let Some(checks) = checks.as_ref().and_then(|x| x.nodes.as_ref())
+            );
 
             let required_checks: Vec<&str> = check_rules
                 .required
@@ -268,38 +290,31 @@ pub fn check_automerge_eligibility<'a>(
                 .collect();
             let checks = summarize_checks(checks, &required_checks);
 
-            if let Some(max) = check_rules.max_pending
-                && checks.pending > max
-            {
-                failures.push((rule.name.clone(), "Too many pending checks"));
-            }
-            if let Some(max) = check_rules.max_failed
-                && checks.failed > max
-            {
-                failures.push((rule.name.clone(), "Too many failed checks"));
-            }
-            if let Some(min) = check_rules.min_passed
-                && checks.passed < min
-            {
-                failures.push((rule.name.clone(), "Not enough passed checks"));
-            }
-            if !checks.required.all_true() {
-                failures.push((
-                    rule.name.clone(),
-                    "Required checks are still pending or have failed",
-                ));
-            }
+            eligibility_check!(
+                rule, failures, "Too many pending checks";
+                if let Some(max) = check_rules.max_pending
+                    && checks.pending > max
+            );
+            eligibility_check!(
+                rule, failures, "Too many failed checks";
+                if let Some(max) = check_rules.max_failed
+                    && checks.failed > max
+            );
+            eligibility_check!(
+                rule, failures, "Not enough passed checks";
+                if let Some(min) = check_rules.min_passed
+                    && checks.passed < min
+            );
+            eligibility_check!(
+                rule, failures, "Required checks are still pending or have failed";
+                if !checks.required.all_true()
+            );
         }
 
         // dependabot
         if let Some(ref dependabot) = rule.dependabot
             && pr_author.login == "dependabot"
         {
-            if pull_request.body.contains("Dependabot is rebasing") {
-                failures.push((rule.name.clone(), "Dependabot is rebasing this PR"));
-                continue;
-            }
-
             if let Some(failure) = match_dependabot_rule(dependabot, pull_request, pr_author) {
                 failures.push((rule.name.clone(), failure));
                 continue;
@@ -330,6 +345,12 @@ fn match_dependabot_rule(
     if actor_id(pr_author) != "MDM6Qm90NDk2OTkzMzM=" {
         return Some("Not a real dependabot PR");
     }
+
+    // don't merge while it's rebasing
+    if pull_request.body.contains("Dependabot is rebasing") {
+        return Some("Dependabot is rebasing this PR");
+    }
+
     // check commits
     for commit in pull_request
         .commits
